@@ -49,5 +49,3 @@ void svec_free(struct svec_base_props* base) {
 }
 
 
-
-

@@ -44,7 +44,8 @@ p: (utf8 only) accepts a pointer to a potentially multibyte encoded sequence ins
 _inplace: modifies the source buffer
 
 Operations:
-	cat: append onto existing string; strcat
+	cat: append onto existing string; strncat
+	charlen: calculate length in codepoints
 	chr: search for a character (codepoint); strchr
 	cmp: compare; strcmp
 	colwsp: collapse whitespace. All sequences of whitespace are converted into a single copy of the provided character
@@ -55,11 +56,14 @@ Operations:
 	
 	dup: duplicate into newly allocated memory; strdup
 	dupa: duplicate onto the stack using alloca
-	len: calculate length; strlen
-	pbrk: search for the first of any of a set of characters
+	len: 
+		Calculate length in bytes. this is chosen to be bytes so that if it is confused with 
+		codepoints then it will result in a conservatively-long memory allocation.
+	
+	pbrk: return a pointer to the first of any of a set of characters
 	rev: reverse the string
 	spn: return length of the initial (trailing for 'r' version) segment of s, in codepoints, which consists of codepoints in accept 
-	skip: search for the first character not in a set of characters (strspn, but returns a pointer)
+	skip: search for the first character not in a set of characters (strspn, but returns a pointer; inverse of pbrk)
 	str: search for a substring; strstr
 	tolower: convert the string to lowercase
 	toupper: convert the string to uppercase
@@ -68,11 +72,12 @@ Operations:
 	trim: remove a sequence characters in a set from the beginning and end of the string
 	
 	
-Arguments:
+Common Arguments:
 	char* c8; a pointer to a single utf8 character, up to 4 bytes
 	uint32_t c32; a unicode codepoint (utf32)
 	size_t blen; operation limit, in bytes
 	size_t clen; operation limit, in codepoints
+	size_t byte_len_out; for functions that return a count of codepoints, the offset of the codepoint in bytes.
 	
 "n" versions should not leave behind mutilated multi-byte characters if they hit the limit in the middle of one.
 */
@@ -204,19 +209,8 @@ char* strnpbrk8(const char* s_8, const char* accept_8, size_t n);
 char* strkpbrk8(const char* s_8, const char* accept_8, size_t k);
 
 
-// optional last argument for the byte length
-#define strcspn8(...) strcspn8_N(PP_NARG(__VA_ARG__), __VA_ARG__)
-#define strcspn8_N(n, ...) CAT(strcspn8_, n)(__VA_ARG__)
-#define strcspn8_2(...) strcspn8_(__VA_ARG__, NULL)
-#define strcspn8_3(...) strcspn8_(__VA_ARG__)
-char* strcspn8_(const char* s_8, const char* reject_8, size_t* byte_len_out);
-
-
-// optional last argument for the byte length
-#define strkcspn8(...) strkcspn8_N(PP_NARG(__VA_ARG__), __VA_ARG__)
-#define strkcspn8_N(n, ...) CAT(strkcspn8_, n)(__VA_ARG__)
-#define strkcspn8_3(...) strkcspn8_(__VA_ARG__, NULL)
-#define strkcspn8_4(...) strkcspn8_(__VA_ARG__)
+char* strcspn8(const char* s_8, const char* reject_8);
+// limited by codepoints
 char* strkcspn8_(const char* s_8, const char* reject_8, size_t k, size_t* byte_len_out);
 
 // strtok intentionally not implemented

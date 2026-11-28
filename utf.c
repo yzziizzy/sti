@@ -215,7 +215,7 @@ int utf8_char_size(const char* u8) {
 	
 	
 	// the character lies outside of known utf8 encodings. 
-	// just eat one byte at a times and hope for recovery
+	// just eat one byte at a time and hope for recovery
 	return 1;
 	
 MALFORMED_3:
@@ -517,7 +517,7 @@ char* strkcspn8_(const char* s_8, const char* reject_8, size_t k, size_t* byte_l
 			
 			if(r_sz != s_sz) continue; // characters aren't even the same length
 			switch(r_sz) {
-				case 1: if(EQ_1_BYTE(s_8, si, reject_8, ri)) { B_L_O(si) return (char*)klen; } break;
+				case 1: if(EQ_1_BYTE(s_8, si, reject_8, ri)) {  return (char*)klen; } break;
 				case 2: if(EQ_2_BYTES(s_8, si, reject_8, ri)) { B_L_O(si) return (char*)klen; } break;
 				case 3: if(EQ_3_BYTES(s_8, si, reject_8, ri)) { B_L_O(si) return (char*)klen; } break;
 				case 4: if(EQ_4_BYTES(s_8, si, reject_8, ri)) { B_L_O(si) return (char*)klen; } break;
@@ -533,6 +533,32 @@ char* strkcspn8_(const char* s_8, const char* reject_8, size_t k, size_t* byte_l
 }
 
 
+char* strspn8(const char* s_8, const char* accept_8) {
+	size_t b = 0; // bytes
+	
+	for(size_t si = 0; s_8[si];) {
+		int s_sz = utf8_char_size(s_8 + si);
+		
+		for(size_t ai = 0; accept_8[ai]; ai++) {
+			int a_sz = utf8_char_size(accept_8 + ai);
+			
+			if(a_sz != s_sz) continue; // characters aren't even the same length
+			switch(a_sz) {
+				case 1: if(!EQ_1_BYTE(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
+				case 2: if(!EQ_2_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
+				case 3: if(!EQ_3_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
+				case 4: if(!EQ_4_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
+			}
+			
+			ai += a_sz;
+		}
+		
+		si += s_sz;
+	}
+	
+	return NULL;
+}
+
 // limited by codepoints
 char* strkspn8(const char* s_8, const char* accept_8, size_t k) {
 	size_t b = 0; // bytes
@@ -545,10 +571,10 @@ char* strkspn8(const char* s_8, const char* accept_8, size_t k) {
 			
 			if(a_sz != s_sz) continue; // characters aren't even the same length
 			switch(a_sz) {
-				case 1: if(EQ_1_BYTE(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
-				case 2: if(EQ_2_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
-				case 3: if(EQ_3_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
-				case 4: if(EQ_4_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
+				case 1: if(!EQ_1_BYTE(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
+				case 2: if(!EQ_2_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
+				case 3: if(!EQ_3_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
+				case 4: if(!EQ_4_BYTES(s_8, si, accept_8, ai)) { return (char*)s_8 + si; } break;
 			}
 			
 			ai += a_sz;

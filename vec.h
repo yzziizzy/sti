@@ -129,6 +129,8 @@ do { \
 #define VEC_PEEK(x) VEC_peek(x)
 #define VEC_peek(x) VEC_data(x)[VEC_LEN(x) - 1]
 
+
+// Garbage in, garbage out. Don't pop an empty vec.
 #define VEC_POP(x, e) VEC_pop(x, e)
 #define VEC_pop(...) VEC_pop_N(PP_NARG(__VA_ARGS__), __VA_ARGS__) 
 #define VEC_pop_N(n, ...) CAT(VEC_pop_, n)(__VA_ARGS__)
@@ -146,7 +148,7 @@ do { \
 	if(VEC_LEN(x) > 0) { \
 		VEC_LEN(x)--; \
 	} \
-	VEC_item(x, VEC_len(x) - 1); \
+	VEC_item(x, VEC_len(x)); \
 })
 
 

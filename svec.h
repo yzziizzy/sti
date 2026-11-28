@@ -10,7 +10,9 @@ SVEC stands for Stable Vector. Pointers to indices will never change and can be 
 
 */
 
-#define SVEC_CHUNK_SIZE(x) 512
+#ifndef SVEC_DEFAULT_CHUNK_SIZE
+	#define SVEC_DEFAULT_CHUNK_SIZE 512
+#endif
 
 struct svec_base_props {
 	void** data; // overlaps with the data pointer in the union
@@ -23,10 +25,20 @@ void svec_resize(struct svec_base_props* base, size_t elem_size, size_t chunk_si
 long svec_pointer_index(struct svec_base_props* base, size_t elem_size, size_t chunk_size, void* ptr);
 void svec_free(struct svec_base_props* base);
 
-#define SVEC(type) \
+#define SVEC(...) SVEC_N(PP_NARG(__VA_ARGS__), __VA_ARGS__)
+#define SVEC_N(n, ...) CAT(SVEC_, n)(__VA_ARGS__)
+
+#define SVEC_1(type) SVEC_2(type, SVEC_DEFAULT_CHUNK_SIZE)
+
+#define SVEC_2(type, chunksz) \
 	union { \
 		type** chunks; \
 		struct svec_base_props b; \
+		struct { \
+			type* tp; \
+			type t; \
+			uint8_t chunk_sz[chunksz]; \
+		} meta[0]; \
 	}
 
 
@@ -41,6 +53,8 @@ do { \
 } while(0)
 
 
+#define SVEC_CHUNK_SIZE(x) (sizeof((x)->meta[0].chunk_sz))
+
 // helpers
 #define SVEC_len(x) ((x)->b.len)
 #define SVEC_item(x, i) ((x)->chunks[(i) / SVEC_CHUNK_SIZE(x)][(i) % SVEC_CHUNK_SIZE(x)])
@@ -54,7 +68,7 @@ do { \
 #define SVEC_head(x) (SVEC_item(0))
 #define SVEC_push(x, y) \
 do { \
-	if((x)->b.len <= (x)->b.alloc) { \
+	if((x)->b.len >= (x)->b.alloc) { \
 		svec_resize(&(x)->b, sizeof(**(x)->chunks), SVEC_CHUNK_SIZE(x)); \
 	} \
 	*SVEC_itemp((x), (x)->b.len++) = (y); \
@@ -63,7 +77,7 @@ do { \
 
 #define SVEC_inc(x) \
 ({ \
-	if((x)->b.len <= (x)->b.alloc) { \
+	if((x)->b.len >= (x)->b.alloc) { \
 		svec_resize(&(x)->b, sizeof(**(x)->chunks), SVEC_CHUNK_SIZE(x)); \
 	} \
 	memset(SVEC_itemp((x), (x)->b.len), 0, sizeof(**(x)->chunks)); \
@@ -72,8 +86,9 @@ do { \
 
 #define SVEC_pointer_index(x, p) svec_pointer_index(&(x)->b, sizeof(**(x)->chunks), SVEC_CHUNK_SIZE(x), (p));
 
-#define SVEC_trunc(x) do { SVEC_len(x) = 0; } while(0)
 
+
+#define SVEC_trunc(x) do { SVEC_len(x) = 0; } while(0)
 
 #define SVEC_free(x) svec_free(&(x)->b); 
 
@@ -81,6 +96,9 @@ do { \
 
 #define SVEC_EACH _Pragma("GCC error \"'SVEC_EACH' does not exist. Use 'SVEC_EACHP'.\"")
 
+// internal
+
+//-------
 
 /*
 Loop macro magic
@@ -146,7 +164,6 @@ else \
 							SVEC__MAINLOOP(index, val) :
 							
 							//	{ user block; not in macro }
-
 
 
 
