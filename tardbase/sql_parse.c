@@ -152,57 +152,6 @@ static bool is_unquoted_safe(char* s) {
 
 
 
-// also table names
-// returns duped string
-static char* parse_col_name(parser_context* ctx) {
-	char* str = NULL;
-	char* e;
-	char q;
-	int len, i;
-	
-	
-	//check if it's not quoted
-	if(*ctx->s != '`') {
-		if(NULL != strchr("abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJKLMNOPQRSTUVWXYZ", *ctx->s)) {
-			return NULL; // invalid unquoted start character
-		}
-		
-//		e = strpbrk(*s, " \r\n\t,)");
-		int len = strspn(ctx->s, "abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789");
-		if(len == 0) {
-			fprintf(stderr, "tardbase: unexpected end of input parsing literal at %s:%d:%d\n", ctx->fileName, ctx->curLine, ctx->curChar);
-			return NULL;
-		}
-		
-		str = strndup(ctx->s, len);
-		ctx->curChar += len; 
-		ctx->s += len;
-		return str;
-	}
-	
-	// handled quoted strings
-	q = *ctx->s;
-	nextChar(str);
-	
-	// find max length
-	for(len = 0; (ctx->s)[len] && (ctx->s)[len] != q && (ctx->s)[len - 1] != '\\'; len++);
-	
-	str = malloc(len + 1);
-	
-	i = 0;
-	while(*ctx->s && *ctx->s != q && *(ctx->s - 1) != '\\') {
-		str[i] = decode(&ctx->s, &ctx->curChar);
-		nextChar(str);
-		i++;
-	}
-	
-	if(*ctx->s == q) nextChar(str); // skip the closing quote
-	
-	str[i] = '\0';
-	
-	return str;
-}
-
 // returns duped string
 static char* parse_string(parser_context* ctx) {
 	char* str = NULL;
@@ -251,14 +200,15 @@ static char* parse_string(parser_context* ctx) {
 }
 
 
-static TardbaseQueryCond* parse_sql_col(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
+static TardbaseQueryCol parse_sql_col(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* query) {
+	
+	TardbaseQueryCol col = {};
 	
 	if(CT.type != SQL_TOK_ID) {
-		return NULL;
+		return col;
 	}
 	
-	TardbaseQueryCond* cond = pcalloc(cond);
-	cond->col.colName = strdup(CT.str);
+	col.colName = strdup(CT.str);
 	*index += 1;
 	
 	if(CT.type == SQL_TOK_dot) {
@@ -267,20 +217,20 @@ static TardbaseQueryCond* parse_sql_col(TardbaseDB* tdb, SQLTokenList* toks, int
 			panic("expected column name afer .");
 		}
 		
-		cond->col.tableName = cond->col.colName;
-		cond->col.colName = strdup(CT.str);
+		col.tableName = col.colName;
+		col.colName = strdup(CT.str);
 		*index += 1;
 	}
 	
 	if(CT.type == SQL_TOK_ID) {
-		cond->col.outName = strdup(CT.str);
+		col.outName = strdup(CT.str);
 		*index += 1;
 	}
 	else if(CT.type == SQL_TOK_AS) {
 		*index += 1;
 		
 		if(CT.type == SQL_TOK_ID) {
-			cond->col.outName = strdup(CT.str);
+			col.outName = strdup(CT.str);
 			*index += 1;
 		}
 		else {
@@ -288,8 +238,29 @@ static TardbaseQueryCond* parse_sql_col(TardbaseDB* tdb, SQLTokenList* toks, int
 		}
 	}
 	
+	// try to find the right table for this column, if it exists
+	if(VEC_len(&query->tables) > 0) {
+		if(!col.tableName) {
+			col.inputTab = VEC_head(&query->tables).tab;
+		}
+		else {
+			TardbaseQueryJoin* join = NULL;
+			
+			VEC_EACHP(&query->tables, i, t) {
+				if(0 == strcasecmp(t->tab->name, col.tableName)) {
+					col.inputTab = t->tab;
+					break;
+				}
+			}
+		}
+		
+		if(col.inputTab) {
+			TardbaseColDef* cd = TardbaseTable_GetColDef(col.inputTab, col.colName);
+			col.inputColIndex = cd->index;
+		}
+	}
 	
-	return cond;
+	return col;
 }
 
 
@@ -343,18 +314,27 @@ static TardbaseValue parse_sql_value(TardbaseDB* tdb, SQLTokenList* toks, int* i
 
 // expects the value to start on the current char
 static TardbaseQueryCond* parse_sql_col_or_value(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
-	TardbaseQueryCond* col;
+	TardbaseQueryCond* cond;
+	
 	TardbaseValue val = parse_sql_value(tdb, toks, index, queryOut);
-	
 	if(val.contentType != TB_TYPE_Invalid) {
-		pcalloc(col);
-		col->oper = TB_QUERY_COND_OPER_Value;
-		col->val = val;
+		pcalloc(cond);
+		cond->oper = TB_QUERY_COND_OPER_Value;
+		cond->val = val;
 	
-		return col;
+		return cond;
 	}
 	
-	return parse_sql_col(tdb, toks, index, queryOut);
+	TardbaseQueryCol col = parse_sql_col(tdb, toks, index, queryOut);
+	if(col.colName) {
+		pcalloc(cond);
+		cond->oper = TB_QUERY_COND_OPER_Column;
+		cond->col = col;
+	
+		return cond;
+	}
+	
+	return NULL;
 }
 
 
@@ -382,7 +362,7 @@ static TardbaseQueryCond* parse_query_where_primary(TardbaseDB* tdb, SQLTokenLis
 		TardbaseQueryCond* out = parse_query_where_exp(tdb, toks, index, queryOut); 
 		
 		if(CT.type == SQL_TOK_rparen) {
-			panic("missinf r-paren in where clause");
+			panic("missing r-paren in where clause");
 		}
 		
 		return out;
@@ -411,7 +391,6 @@ static TardbaseQueryCond* parse_query_where_unary(TardbaseDB* tdb, SQLTokenList*
 static TardbaseQueryCond* parse_query_where_factor(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 	
 	TardbaseQueryCond* left = parse_query_where_unary(tdb, toks, index, queryOut);
-	
 	while(1) {
 		int oper = 0;
 		
@@ -438,7 +417,6 @@ static TardbaseQueryCond* parse_query_where_factor(TardbaseDB* tdb, SQLTokenList
 static TardbaseQueryCond* parse_query_where_sum(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 	
 	TardbaseQueryCond* left = parse_query_where_factor(tdb, toks, index, queryOut);
-	
 	while(1) {
 		int oper = 0;
 		
@@ -462,7 +440,6 @@ static TardbaseQueryCond* parse_query_where_sum(TardbaseDB* tdb, SQLTokenList* t
 static TardbaseQueryCond* parse_query_where_comp(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 	
 	TardbaseQueryCond* left = parse_query_where_sum(tdb, toks, index, queryOut);
-	
 	while(1) {
 		int oper = 0;
 		
@@ -499,11 +476,9 @@ static TardbaseQueryCond* parse_query_where_not(TardbaseDB* tdb, SQLTokenList* t
 static TardbaseQueryCond* parse_query_where_and(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 
 	TardbaseQueryCond* left = parse_query_where_not(tdb, toks, index, queryOut);
-	
 	while(1) {
-		if(CT.type != SQL_TOK_AND) {
-			return left;
-		}
+		if(CT.type != SQL_TOK_AND) return left;
+		
 		*index += 1;
 		
 		TardbaseQueryCond* right = parse_query_where_not(tdb, toks, index, queryOut);
@@ -519,11 +494,9 @@ static TardbaseQueryCond* parse_query_where_and(TardbaseDB* tdb, SQLTokenList* t
 static TardbaseQueryCond* parse_query_where_or(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 
 	TardbaseQueryCond* left = parse_query_where_and(tdb, toks, index, queryOut);
-	
 	while(1) {
-		if(CT.type != SQL_TOK_OR) {
-			return left;
-		}
+		if(CT.type != SQL_TOK_OR) return left;
+		
 		*index += 1;
 		
 		TardbaseQueryCond* right = parse_query_where_and(tdb, toks, index, queryOut);
@@ -540,14 +513,6 @@ static TardbaseQueryCond* parse_query_where_or(TardbaseDB* tdb, SQLTokenList* to
 static TardbaseQueryCond* parse_query_where_exp(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 	return parse_query_where_or(tdb, toks, index, queryOut);
 }
-//static void parse_query_where(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
-//	query->where = parse_query_where_exp(ctx, tdb, query);
-//}
-
-
-
-
-
 
 
 
@@ -555,7 +520,6 @@ static TardbaseQueryCond* parse_query_where_exp(TardbaseDB* tdb, SQLTokenList* t
 static int parse_select_column(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 	
 	if(CT.type == SQL_TOK_ID) {
-		dbg("%s", CT.str);
 		
 		VEC_push(&queryOut->selectCols, (TardbaseQueryCol){
 			.colName = strdup(CT.str),
@@ -566,6 +530,7 @@ static int parse_select_column(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 		*index += 1;
 		
 		if(CT.type == SQL_TOK_comma) {
+			*index += 1;
 			return 1;
 		}
 	}
@@ -584,7 +549,6 @@ static TardbaseQueryJoin* parse_join_content(TardbaseDB* tdb, SQLTokenList* toks
 		panic("unknown table '%s'", CT.str);
 	}
 	join->tab = subject;
-	dbg("table found: %s", CT.str);
 	
 	*index += 1;
 	if(CT.type == SQL_TOK_ID) {
@@ -717,13 +681,7 @@ static void parse_update_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 			panic("expected column name after SET")
 		}
 		
-		TardbaseColDef* colDef = TardbaseTable_GetColDef(subject->tab, CT.str);
-		if(!colDef) {
-			panic("invalid column name %s", CT.str);
-		}
-		*index += 1;
-		
-		upd.dstColIndex = colDef->index;
+		upd.col = parse_sql_col(tdb, toks, index, query);
 			
 		// the equals sign
 		if(CT.type != SQL_TOK_eq) {
@@ -788,7 +746,7 @@ static void parse_insert_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 			.colName = strdup(CT.str),
 			.outIndex = VEC_len(&query->selectCols),
 		});
-			
+		
 		*index += 1;
 			
 		if(CT.type != SQL_TOK_comma) {
@@ -807,7 +765,7 @@ static void parse_insert_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 	if(CT.type != SQL_TOK_VALUES) {
 		panic("expected VALUES after column list in insert");
 	}
-	
+	*index += 1;
 	
 	u64 rowByteSize = sizeof(TardbaseRow) + sizeof(TardbaseValue) * VEC_len(&query->selectCols);
 	
@@ -817,14 +775,15 @@ static void parse_insert_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 		if(CT.type != SQL_TOK_lparen) {
 			break; // done
 		}
-			
+		*index += 1;
+		
 		TardbaseRow* row = calloc(1, rowByteSize);
 		
 		for(int i = 0; i < VEC_len(&query->selectCols); i++) {
 			// grab the value
 			row->vals[i] = parse_sql_value(tdb, toks, index, query);
 			
-			if(i == VEC_len(&query->selectCols) - 1) {
+			if(i == VEC_len(&query->selectCols)) {
 				panic("too many values")
 			}
 			
@@ -840,13 +799,10 @@ static void parse_insert_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 
 		VEC_push(&query->insertValues, row);
 		
-		if(CT.type == SQL_TOK_comma) {
-			*index += 1;
-		}
-		
-		if(CT.type == SQL_TOK_EOF) {
+		if(CT.type != SQL_TOK_comma) {
 			break;
 		}
+		*index += 1;
 	}
 }
 
@@ -927,6 +883,17 @@ void parse_query_tokens(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tardbas
 		
 		scol->inputColIndex = colDef->index;
 		scol->inputTab = subject;
+	}
+	
+	VEC_EACHP(&queryOut->updateCols, i, ucol) {
+		// TODO: resolve names inside joins
+		TardbaseColDef* colDef = TardbaseTable_GetColDef(subject, ucol->col.colName);
+		if(!colDef) {
+			panic("invalid column name %s on table %s", ucol->col.colName, subject->name);
+		}
+		
+		ucol->col.inputColIndex = colDef->index;
+		ucol->col.inputTab = subject;
 	}
 	
 

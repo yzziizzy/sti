@@ -138,14 +138,14 @@ TardbaseTable* TardbaseDB_GetTable(TardbaseDB* tdb, char* tableName);
 typedef struct TardbaseQueryCol {
 	// actual values
 	TardbaseTable* inputTab; // NULL when not resolved
-	int inputColIndex; // -1 when not resolved
+	int inputColIndex; // -1 when not resolved, also used for updates
 
 	// for late binding
 	char* tableName; // or table alias
 	char* colName;
 	
 	char* outName; // or "AS" alias
-	int outIndex;
+	int outIndex; 
 } TardbaseQueryCol;
 
 
@@ -199,7 +199,8 @@ typedef struct TardbaseQueryCond {
 
 typedef struct TardbaseQueryUpdate {
 	// TardbaseTable* dstTab;
-	int dstColIndex;
+//	int dstColIndex;
+	TardbaseQueryCol col;
 	
 	TardbaseQueryCond* immedVal; // possible a column
 	

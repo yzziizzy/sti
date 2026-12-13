@@ -381,6 +381,7 @@ static TardbaseValue eval_where(TardbaseDB* tdb, TardbaseQuery* query, TardbaseQ
 			if(left.contentType == TB_TYPE_String && right.contentType != TB_TYPE_String) return (TardbaseValue){.contentType = TB_TYPE_UInt, .uint = 0};
 			if(right.contentType == TB_TYPE_String && left.contentType != TB_TYPE_String) return (TardbaseValue){.contentType = TB_TYPE_UInt, .uint = 0};
 			
+//			dbg("%s = %s", TB_TYPE__names[left.contentType], TB_TYPE__names[right.contentType])
 			
 			switch(left.contentType) {
 				case TB_TYPE_String:
@@ -405,8 +406,8 @@ static TardbaseValue eval_where(TardbaseDB* tdb, TardbaseQuery* query, TardbaseQ
 					
 				case TB_TYPE_Double:
 					switch(right.contentType) {
-						case TB_TYPE_SInt: ret = left.dbl == right.sint; break;
-						case TB_TYPE_UInt: ret = left.dbl == right.uint; break;
+						case TB_TYPE_SInt: ret = (s64)left.dbl == right.sint; break;
+						case TB_TYPE_UInt: ret = (u64)left.dbl == right.uint; break;
 						case TB_TYPE_Double: ret = left.dbl == right.dbl; break;
 					}
 					break;
@@ -571,17 +572,19 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 				TardbaseRow* row = *rowp;
 				if(row->deleted) continue;
 				
+				VEC_head(&query->tables).cursor = i;
+				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;
 				
 				updates++;
 				
 				VEC_EACHP(&query->updateCols, i, ucol) {
-					TardbaseColDef* colDef = &VEC_item(&subject->colDefs, ucol->dstColIndex);
+					TardbaseColDef* colDef = &VEC_item(&ucol->col.inputTab->colDefs, ucol->col.inputColIndex);
 					TardbaseValue tmp = TardbaseQuery_ResolveCond(tdb, query, ucol->immedVal, colDef->type);
 					
 //					tmp = TardbaseValue_Coerce(&ucol->immedVal, colDef->type); 					
-					TardbaseValue_Copy(&row->vals[ucol->dstColIndex], &tmp);
+					TardbaseValue_Copy(&row->vals[ucol->col.inputColIndex], &tmp);
 					
 					
 					if(tmp.contentType == TB_TYPE_String) free(tmp.str);
@@ -604,6 +607,7 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 					TardbaseColDef* colDef = &VEC_item(&subject->colDefs, scol->inputColIndex);
 					TardbaseValue tmp = TardbaseValue_Coerce(&rawRow->vals[j], colDef->type); 
 				
+				
 					TardbaseValue_Copy(&insRow->vals[scol->inputColIndex], &tmp);
 					
 					if(tmp.contentType == TB_TYPE_String) free(tmp.str);
@@ -618,6 +622,8 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 			SVEC_EACHP(&subject->rows, i, rowp) {
 				TardbaseRow* row = *rowp;
 				if(row->deleted) continue;
+				
+				VEC_head(&query->tables).cursor = i;
 				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;

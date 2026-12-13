@@ -83,7 +83,7 @@ char const * const SQL_TOK_KW__names[SQL_TOK_KW__MAX_VALUE] = {
 
 #define nextChar(...) do {\
 	if(*ctx->s == 0) { \
-		dbg("unexpected EOL at %s:%d:%d", ctx->fileName, ctx->curLine, ctx->curChar); \
+		panic("unexpected EOL at %s:%d:%d", ctx->fileName, ctx->curLine, ctx->curChar); \
 		return __VA_ARGS__; \
 	}\
 	if(*ctx->s == '\n') { \
@@ -272,10 +272,16 @@ SQLTokenList lex_sql(char* source) {
 
 	lex_root(&ctx);
 	
-	new_tok(&ctx, SQL_TOK_EOF);
+	VEC_push(&ctx.out, (SQLToken){.type = SQL_TOK_semi});
+	VEC_push(&ctx.out, (SQLToken){.type = SQL_TOK_EOF});
 //	
 //	VEC_EACHP(&ctx.out, i, t) {
-//		dbg("%ld: %s", i, SQL_TOK__names[t->type]);
+//		if(t->type == SQL_TOK_ID) {
+//			dbg("%ld: %s (%s)", i, SQL_TOK__names[t->type], t->str);
+//		}
+//		else {
+//			dbg("%ld: %s", i, SQL_TOK__names[t->type]);
+//		}
 //	}
 //	
 	return ctx.out;
