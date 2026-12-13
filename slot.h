@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <limits.h>
 
 /*
 
@@ -167,8 +168,8 @@ do { \
 		slot_resize(&(x)->b, SLOT_CHUNK_MEM_SIZE(x), SLOT_CHUNK_LEN(x)); \
 	} \
 	\
-	u64 __SLOT_c, __SLOT_i; \
-	u64 __SLOT_tmp = (x)->b.nextFree; \
+	uint64_t __SLOT_c, __SLOT_i; \
+	uint64_t __SLOT_tmp = (x)->b.nextFree; \
 	if(__SLOT_tmp == ULONG_MAX) { \
 		/* fresh slot; the next one based on fill, which also works for an empty structure */ \
 		*(indexp) = SLOT_fill(x); \

@@ -1,0 +1,3 @@
+#!/bin/bash
+
+valgrind --track-origins=yes --suppressions=./valgrind-gl-suppress.supp $@

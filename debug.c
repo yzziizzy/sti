@@ -1,6 +1,7 @@
 
 #include "debug.h"
 #include <stdio.h>
+#include <string.h>
 
 
 sti_DebugTypeInfo sti_debug_type_info[STI_DBG_TYPE_MAX_VALUE] = {
