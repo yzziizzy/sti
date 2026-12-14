@@ -244,14 +244,7 @@ static TardbaseQueryCol parse_sql_col(TardbaseDB* tdb, SQLTokenList* toks, int* 
 			col.inputJoin = VEC_head(&query->tables);
 		}
 		else {
-			TardbaseQueryJoin* join = NULL;
-			
-			VEC_EACH(&query->tables, i, t) {
-				if(0 == strcasecmp(t->tab->name, col.tableName)) {
-					col.inputJoin = t;
-					break;
-				}
-			}
+			col.inputJoin = TardbaseQuery_GetJoinByName(tdb, query, col.tableName);
 		}
 		
 		if(col.inputJoin) {
@@ -603,7 +596,10 @@ static void parse_all_joins(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tar
 		join = parse_join_content(tdb, toks, index, queryOut);
 	
 		if(CT.type == SQL_TOK_ON) {
+			*index += 1;
 			join->on = parse_query_where_exp(tdb, toks, index, queryOut);
+		
+			dbg("ON %p", join->on)
 		}
 	}
 }

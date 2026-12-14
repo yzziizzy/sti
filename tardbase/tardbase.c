@@ -525,10 +525,27 @@ static int next_row(TardbaseDB* db, TardbaseQuery* query, int i) {
 
 int TardbaseDB_NextQueryRow(TardbaseDB* db, TardbaseQuery* query) {
 	
-	if(next_row(db, query, 0)) {
-		dbg("query scan ended")
-		return 1;
+	while(1) {
+		if(next_row(db, query, 0)) {
+			dbg("query scan ended")
+			return 1;
+		}
+	
+		bool good = 1; 
+		VEC_EACH(&query->tables, i, join) {
+			dbg("%p", join->on)
+			if(join->on) {
+				dbg("checking on")
+				if(!check_where(db, query, join->on)) {
+					good = 0;
+					break;
+				}
+			}
+		}
+		
+		if(good) return 0;
 	}
+	
 	
 	return 0;
 }
