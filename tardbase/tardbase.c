@@ -246,7 +246,7 @@ TardbaseTable* TardbaseDB_TempTableForQuery(TardbaseDB* tdb, TardbaseQuery* quer
 		TardbaseColDef* colDef = VEC_inc(&tab->colDefs);
 		colDef->name = strdup(scol->outName);
 		colDef->index = VEC_len(&tab->colDefs) - 1;
-		colDef->type = VEC_item(&scol->inputTab->colDefs, scol->inputColIndex).type;
+		colDef->type = VEC_item(&scol->inputJoin->tab->colDefs, scol->inputColIndex).type;
 	}
 	
 	return tab;
@@ -262,7 +262,7 @@ TardbaseTable* TardbaseDB_INTOTableForQuery(TardbaseDB* tdb, char* name, Tardbas
 		TardbaseColDef* colDef = VEC_inc(&tab->colDefs);
 		colDef->name = strdup(scol->outName);
 		colDef->index = VEC_len(&tab->colDefs) - 1;
-		colDef->type = VEC_item(&scol->inputTab->colDefs, scol->inputColIndex).type;
+		colDef->type = VEC_item(&scol->inputJoin->tab->colDefs, scol->inputColIndex).type;
 	}
 	
 	return tab;
@@ -341,20 +341,12 @@ TardbaseValue TardbaseValue_Coerce(TardbaseValue* val, tb_type_t type) {
 
 static TardbaseValue TardbaseDB_GetQueryColumnValue(TardbaseDB* tdb, TardbaseQuery* query, TardbaseQueryCol* col) {
 	
-	TardbaseQueryJoin* join = NULL;
-	VEC_EACHP(&query->tables, i, t) {
-		if(t->tab == col->inputTab) {
-			join = t;
-			break;
-		}
-	}
-	
-	if(!join) {
+	if(!col->inputJoin) {
 		panic("no such table %s", col->tableName);
 	}
 	
-	assert(join->cursor >= 0);
-	TardbaseRow* row = SVEC_item(&col->inputTab->rows, join->cursor);
+	assert(col->inputJoin->cursor >= 0);
+	TardbaseRow* row = SVEC_item(&col->inputJoin->tab->rows, col->inputJoin->cursor);
 	
 	return row->vals[col->inputColIndex]; // frees, leaks, something. strings are a bitch
 }
@@ -464,34 +456,72 @@ TardbaseValue TardbaseQuery_ResolveCond(TardbaseDB* db, TardbaseQuery* query, Ta
 }
 
 
-// returns 0 if the next row was loaded, 1 if the cursor overflowed and the parent table should be incremented
+// returns 0 if the next row was loaded,
+//         1 if the cursor overflowed and the parent table should be incremented, the child was left "unstarted"
 static int next_row(TardbaseDB* db, TardbaseQuery* query, int i) {
-	if(i <= 0) {
+	if(i < 0) {
 		panic("wut?");
 	}
-	if(i >= VEC_len(&query->tables)) return 0;
+	if(i >= VEC_len(&query->tables)) panic("wut?");
 	
-	TardbaseQueryJoin* join = &VEC_item(&query->tables, i);
+	TardbaseQueryJoin* join = VEC_item(&query->tables, i);
+	
+	
+	
+	// unstarted tables
 	if(join->cursor == -1) {
-		join->cursor = 0;
-		dbg("starting table %s", join->tab->name);
-	}
-	
-	if(next_row(db, query, i + 1)) {
-		join->cursor++;
+		if(SVEC_len(&join->tab->rows) == 0) { // zero-row table, just pass-through
+			if(i == VEC_len(&query->tables) - 1) return 0; // the row doesn't exist, but it's as "loaded" as it will ever be
+			return next_row(db, query, i + 1); // pass through to the next join
+		}
+		else {
+			join->cursor = 0; // start the table. it has at least one row
+			dbg("starting table %s", join->tab->name);
 		
-		if(join->cursor >= SVEC_len(&join->tab->rows)) {
-			dbg("reached end of %s table", join->tab->name);
-			
-			// BUG: zero-row tables
-			join->cursor = 0; // the child table is left in a valid starting state
-			
-			return 1;
+			// recurse to start the next one, which ostensibly should be unstarted too.
+			if(i == VEC_len(&query->tables) - 1) return 0; // the row doesn't exist, but it's as "loaded" as it will ever be
+			return next_row(db, query, i + 1);
 		}
 	}
 	
-	return 0;
+	// tables already going. all tables here have rows
+	int res; 
+	if(i == VEC_len(&query->tables) - 1) { // last table
+		join->cursor++; // increment the row, then check if we overflowed 
+		
+		if(join->cursor >= SVEC_len(&join->tab->rows)) { // overflow, reset table and return 1
+			dbg("reached end of %s table", join->tab->name);
+			
+			join->cursor = -1;
+			return 1;
+		}
+		
+		return 0;
+	}
+	else { // not the last table, poke the next one before incrementing here
+		res = next_row(db, query, i + 1);
+		if(res == 0) return 0; // new row loaded downstream, no need to increment here.
+		if(res == 1) {
+			// downstream overflowed. increment row here then poke the next one
+			join->cursor++;
+			
+			if(join->cursor >= SVEC_len(&join->tab->rows)) { // overflow, reset table and return 1
+				dbg("reached end of %s table", join->tab->name);
+				
+				join->cursor = -1;
+				return 1;
+			}
+			
+			// poke the subsequent tables which should be in reset state.
+			return next_row(db, query, i + 1); // BUG: should this be checked and looped on?
+		}
+		
+		panic("wut?")
+		return 2;
+	}
 }
+
+
 
 int TardbaseDB_NextQueryRow(TardbaseDB* db, TardbaseQuery* query) {
 	
@@ -501,31 +531,50 @@ int TardbaseDB_NextQueryRow(TardbaseDB* db, TardbaseQuery* query) {
 	}
 	
 	return 0;
-	
-	// need to signal start somehow without assuming any rows
-	
-	// need to advance any tables that aren't initialized
-	
-	// need to increment the farthest table by one
-		// if at the end, go back up one table and increment it, then cascade back and start this one again
-		
-
 }
 
 int TardbaseDB_StartQueryScan(TardbaseDB* db, TardbaseQuery* query) {
 	
-	VEC_EACHP(&query->tables, i, join) {
-		join->cursor = -1;
+	VEC_EACH(&query->tables, i, join) {
+		join->cursor = -1; // -1 means the table is starting
 	}
 	
-	return TardbaseDB_NextQueryRow(db, query);
+	return 0;// TardbaseDB_NextQueryRow(db, query);
 }
 
 
 
 static TardbaseTable* get_subject(TardbaseDB* db, TardbaseQuery* q) {
 	if(VEC_len(&q->tables) == 0) return NULL;
-	return VEC_item(&q->tables, 0).tab;
+	return VEC_item(&q->tables, 0)->tab;
+}
+
+TardbaseQueryJoin* TardbaseQuery_GetJoinByName(TardbaseDB* tdb, TardbaseQuery* query, char* nameOrAlias) {
+	
+	if(nameOrAlias == NULL || strlen(nameOrAlias) == 0) {
+		if(VEC_len(&query->tables)) return VEC_head(&query->tables);
+		return NULL;
+	}
+	
+	VEC_EACH(&query->tables, i, join) {
+		if(!strcasecmp(join->tab->name, nameOrAlias)) return join;
+	}
+	VEC_EACH(&query->tables, i, join) {
+		if(!strcasecmp(join->alias, nameOrAlias)) return join;
+	}
+	
+	return NULL;
+}
+
+
+
+// this is wrong, because the same table can join multiple times. the col needs to specify the join, not the table
+TardbaseValue* TardbaseQuery_GetCursorRowCol(TardbaseDB* tdb, TardbaseQuery* query, TardbaseQueryJoin* join, int colIndex) {
+	
+	assert(join->cursor >= 0);
+	TardbaseRow* row = SVEC_item(&join->tab->rows, join->cursor);
+	
+	return &row->vals[colIndex]; // frees, leaks, something. strings are a bitch
 }
 
 
@@ -545,18 +594,27 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 				outTab = TardbaseDB_TempTableForQuery(tdb, query);
 			}
 			
-			SVEC_EACHP(&subject->rows, i, rowp) {
-				TardbaseRow* row = *rowp;
-				if(row->deleted) continue;
+//			SVEC_EACHP(&subject->rows, i, rowp) {
+			
+			TardbaseDB_StartQueryScan(tdb, query);
+			int i = 0;
+			while(!TardbaseDB_NextQueryRow(tdb, query)) {
+				
+//				TardbaseRow* row = *rowp;
+//				if(row->deleted) continue;
 				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;
+				
+				dbg("matched %d", i++)
+				if(i > 60) break;
 				
 				matches++;
 				
 				TardbaseRow* outRow = TardbaseTable_NewRow(outTab);
 				VEC_EACHP(&query->selectCols, i, scol) {
-					TardbaseValue_Copy(&outRow->vals[i], &row->vals[scol->inputColIndex]);
+					TardbaseValue* v = TardbaseQuery_GetCursorRowCol(tdb, query, scol->inputJoin, scol->inputColIndex);
+					TardbaseValue_Copy(&outRow->vals[i], v);
 				}
 				
 			}
@@ -572,7 +630,7 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 				TardbaseRow* row = *rowp;
 				if(row->deleted) continue;
 				
-				VEC_head(&query->tables).cursor = i;
+				VEC_head(&query->tables)->cursor = i;
 				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;
@@ -580,7 +638,7 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 				updates++;
 				
 				VEC_EACHP(&query->updateCols, i, ucol) {
-					TardbaseColDef* colDef = &VEC_item(&ucol->col.inputTab->colDefs, ucol->col.inputColIndex);
+					TardbaseColDef* colDef = &VEC_item(&ucol->col.inputJoin->tab->colDefs, ucol->col.inputColIndex);
 					TardbaseValue tmp = TardbaseQuery_ResolveCond(tdb, query, ucol->immedVal, colDef->type);
 					
 //					tmp = TardbaseValue_Coerce(&ucol->immedVal, colDef->type); 					
@@ -623,7 +681,7 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 				TardbaseRow* row = *rowp;
 				if(row->deleted) continue;
 				
-				VEC_head(&query->tables).cursor = i;
+				VEC_head(&query->tables)->cursor = i;
 				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;

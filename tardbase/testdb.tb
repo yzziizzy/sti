@@ -1,0 +1,32 @@
+
+>modules name:string("no name"); cost:double(0);
+
+=modules "Radar" 40
+=modules "Computer" 70
+=modules "Gun" 90
+=modules "Thruster" 150
+
+>houses address:string; id:uint;
+=houses "Main St" 1
+=houses "Calle Federalismo" 2
+=houses "Oleander Dr" 3
+=houses "Oak Blvd" 4
+
+>people name:string; id:uint;
+=people "Alan" 1
+=people "Bob" 2
+=people "Carl" 3
+=people "Dirk" 4
+=people "Earl" 5
+=people "Frank" 6
+
+>houses_people house_id:uint; people_id:uint;
+=houses_people 1 1 
+=houses_people 2 1 
+=houses_people 1 2 
+=houses_people 2 2 
+=houses_people 3 3 
+=houses_people 3 4 
+=houses_people 4 5 
+=houses_people 4 6 
+=houses_people 4 2 

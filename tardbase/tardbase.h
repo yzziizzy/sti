@@ -134,10 +134,15 @@ void TardbaseDB_WriteFile(TardbaseDB* tdb, char* path);
 void TardbaseDB_fPrintTable(TardbaseTable* tab, FILE* f);
 TardbaseTable* TardbaseDB_GetTable(TardbaseDB* tdb, char* tableName);
 
+
+struct TardbaseQueryJoin;
+typedef struct TardbaseQueryJoin TardbaseQueryJoin;
+
+
 // for selects and inserts
 typedef struct TardbaseQueryCol {
 	// actual values
-	TardbaseTable* inputTab; // NULL when not resolved
+	TardbaseQueryJoin* inputJoin; // NULL when not resolved
 	int inputColIndex; // -1 when not resolved, also used for updates
 
 	// for late binding
@@ -206,6 +211,7 @@ typedef struct TardbaseQueryUpdate {
 	
 } TardbaseQueryUpdate;
 
+
 typedef struct TardbaseQueryJoin {
 	TardbaseTable* tab;
 	char* alias;
@@ -218,7 +224,7 @@ typedef struct TardbaseQueryJoin {
 
 typedef struct TardbaseQuery {
 	char verb; // 's'elect, 'u'pdate, 'i'nsert, 'd'elete
-	VEC(TardbaseQueryJoin) tables; // the first one is the subject with no ON conditions, subsequent tables are joins
+	VEC(TardbaseQueryJoin*) tables; // the first one is the subject with no ON conditions, subsequent tables are joins
 	
 	char* intoName; // for SELECT ... INTO <new table>
 	
@@ -239,6 +245,8 @@ typedef struct TardbaseQuery {
 	
 } TardbaseQuery;
 
+
+TardbaseQueryJoin* TardbaseQuery_GetJoinByName(TardbaseDB* tdb, TardbaseQuery* query, char* nameOrAlias);
 
 TardbaseTable* TardbaseDB_TempTableForQuery(TardbaseDB* tdb, TardbaseQuery* query);
 TardbaseTable* TardbaseDB_INTOTableForQuery(TardbaseDB* tdb, char* name, TardbaseQuery* query);
