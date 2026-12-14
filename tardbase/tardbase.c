@@ -602,6 +602,8 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 	TardbaseTable* subject = get_subject(tdb, query);
 	assert(subject);
 	
+	int limit = 0;
+	
 	switch(query->verb) {
 		case 's': // SELECT
 			u64 matches = 0;
@@ -616,13 +618,13 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 			
 			
 			TardbaseDB_StartQueryScan(tdb, query);
-			int i = 0;
 			while(!TardbaseDB_NextQueryRow(tdb, query)) {
 				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;
 				
 				matches++;
+				if(matches < query->offset + 1) continue;
 				
 				TardbaseRow* outRow = TardbaseTable_NewRow(outTab);
 				VEC_EACHP(&query->selectCols, i, scol) {
@@ -630,6 +632,10 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 					TardbaseValue_Copy(&outRow->vals[i], v);
 				}
 				
+				limit++;
+				if(query->limit && limit >= query->limit) {
+					break;
+				}
 			}
 			
 			query->results = outTab;
@@ -650,6 +656,7 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 				if(failed) continue;
 				
 				updates++;
+				if(updates < query->offset + 1) continue;
 				
 				VEC_EACHP(&query->updateCols, i, ucol) {
 					TardbaseColDef* colDef = &VEC_item(&ucol->col.inputJoin->tab->colDefs, ucol->col.inputColIndex);
@@ -663,6 +670,11 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 					
 					
 					if(tmp.contentType == TB_TYPE_String) free(tmp.str);
+				}
+				
+				limit++;
+				if(query->limit && limit >= query->limit) {
+					break;
 				}
 			}
 			
@@ -701,8 +713,14 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 				if(failed) continue;
 				
 				deletes++;
+				if(deletes < query->offset + 1) continue;
 				
 				SVEC_item(&subject->rows, VEC_head(&query->tables)->cursor)->deleted = 1;
+			
+				limit++;
+				if(query->limit && limit >= query->limit) {
+					break;
+				}
 			}
 			
 			return deletes;

@@ -659,7 +659,29 @@ static void parse_select_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 	}
 
 	
-	// TODO: order by, group by, limit, etc
+	if(CT.type == SQL_TOK_LIMIT) {
+		*index += 1;
+		
+		if(CT.type != SQL_TOK_Uint) {
+			panic("Expected number after LIMIT");
+		}
+		
+		query->limit = CT.uint;
+		*index += 1;
+	}
+	
+	if(CT.type == SQL_TOK_OFFSET) {
+		*index += 1;
+		
+		if(CT.type != SQL_TOK_Uint) {
+			panic("Expected number after OFFSET");
+		}
+		
+		query->offset = CT.uint;
+		*index += 1;
+	}
+	
+	// TODO: order by, group by, etc
 }
 
 // expects "UPDATE" to already have been consumed

@@ -237,6 +237,7 @@ typedef struct TardbaseQuery {
 	VEC(TardbaseQueryCond*) lateBoundColumnRefs;
 	
 	u64 limit;
+	u64 offset;
 
 	TardbaseTable* results; // filled when apt 
 	
@@ -301,6 +302,8 @@ all tables have implicit id, created at, and modified at columns
 	X(GROUP) \
 	X(BY) \
 	X(ORDER) \
+	X(LIMIT) \
+	X(OFFSET) \
 	X(ASC) \
 	X(DESC) \
 	X(INSERT) \
