@@ -598,8 +598,6 @@ static void parse_all_joins(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tar
 		if(CT.type == SQL_TOK_ON) {
 			*index += 1;
 			join->on = parse_query_where_exp(tdb, toks, index, queryOut);
-		
-			dbg("ON %p", join->on)
 		}
 	}
 }

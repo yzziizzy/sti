@@ -476,7 +476,7 @@ static int next_row(TardbaseDB* db, TardbaseQuery* query, int i) {
 		}
 		else {
 			join->cursor = 0; // start the table. it has at least one row
-			dbg("starting table %s", join->tab->name);
+//			dbg("starting table %s", join->tab->name);
 		
 			// recurse to start the next one, which ostensibly should be unstarted too.
 			if(i == VEC_len(&query->tables) - 1) return 0; // the row doesn't exist, but it's as "loaded" as it will ever be
@@ -490,7 +490,7 @@ static int next_row(TardbaseDB* db, TardbaseQuery* query, int i) {
 		join->cursor++; // increment the row, then check if we overflowed 
 		
 		if(join->cursor >= SVEC_len(&join->tab->rows)) { // overflow, reset table and return 1
-			dbg("reached end of %s table", join->tab->name);
+//			dbg("reached end of %s table", join->tab->name);
 			
 			join->cursor = -1;
 			return 1;
@@ -506,7 +506,7 @@ static int next_row(TardbaseDB* db, TardbaseQuery* query, int i) {
 			join->cursor++;
 			
 			if(join->cursor >= SVEC_len(&join->tab->rows)) { // overflow, reset table and return 1
-				dbg("reached end of %s table", join->tab->name);
+//				dbg("reached end of %s table", join->tab->name);
 				
 				join->cursor = -1;
 				return 1;
@@ -527,15 +527,18 @@ int TardbaseDB_NextQueryRow(TardbaseDB* db, TardbaseQuery* query) {
 	
 	while(1) {
 		if(next_row(db, query, 0)) {
-			dbg("query scan ended")
+//			dbg("query scan ended")
 			return 1;
 		}
 	
 		bool good = 1; 
 		VEC_EACH(&query->tables, i, join) {
-			dbg("%p", join->on)
+			if(SVEC_item(&join->tab->rows, join->cursor)->deleted) {
+				good = 0;
+				break;
+			}
+			
 			if(join->on) {
-				dbg("checking on")
 				if(!check_where(db, query, join->on)) {
 					good = 0;
 					break;
@@ -611,20 +614,13 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 				outTab = TardbaseDB_TempTableForQuery(tdb, query);
 			}
 			
-//			SVEC_EACHP(&subject->rows, i, rowp) {
 			
 			TardbaseDB_StartQueryScan(tdb, query);
 			int i = 0;
 			while(!TardbaseDB_NextQueryRow(tdb, query)) {
 				
-//				TardbaseRow* row = *rowp;
-//				if(row->deleted) continue;
-				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;
-				
-				dbg("matched %d", i++)
-				if(i > 60) break;
 				
 				matches++;
 				
@@ -643,11 +639,12 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 		case 'u': // UPDATE
 			u64 updates = 0;
 			
-			SVEC_EACHP(&subject->rows, i, rowp) {
-				TardbaseRow* row = *rowp;
-				if(row->deleted) continue;
+			TardbaseDB_StartQueryScan(tdb, query);
+			while(!TardbaseDB_NextQueryRow(tdb, query)) {
+			
+//				if(row->deleted) continue;
 				
-				VEC_head(&query->tables)->cursor = i;
+//				VEC_head(&query->tables)->cursor = i;
 				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;
@@ -658,8 +655,11 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 					TardbaseColDef* colDef = &VEC_item(&ucol->col.inputJoin->tab->colDefs, ucol->col.inputColIndex);
 					TardbaseValue tmp = TardbaseQuery_ResolveCond(tdb, query, ucol->immedVal, colDef->type);
 					
+					TardbaseValue* v = TardbaseQuery_GetCursorRowCol(tdb, query, ucol->col.inputJoin, ucol->col.inputColIndex);
 //					tmp = TardbaseValue_Coerce(&ucol->immedVal, colDef->type); 					
-					TardbaseValue_Copy(&row->vals[ucol->col.inputColIndex], &tmp);
+					TardbaseValue_Copy(v, &tmp);
+					
+					
 					
 					
 					if(tmp.contentType == TB_TYPE_String) free(tmp.str);
@@ -694,17 +694,15 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 		case 'd': // DELETE
 			u64 deletes = 0;
 			
-			SVEC_EACHP(&subject->rows, i, rowp) {
-				TardbaseRow* row = *rowp;
-				if(row->deleted) continue;
-				
-				VEC_head(&query->tables)->cursor = i;
+			TardbaseDB_StartQueryScan(tdb, query);
+			while(!TardbaseDB_NextQueryRow(tdb, query)) {
 				
 				bool failed = !check_where(tdb, query, query->where);
 				if(failed) continue;
 				
 				deletes++;
-				row->deleted = 1;
+				
+				SVEC_item(&subject->rows, VEC_head(&query->tables)->cursor)->deleted = 1;
 			}
 			
 			return deletes;
