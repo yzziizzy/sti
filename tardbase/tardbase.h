@@ -236,6 +236,7 @@ typedef struct TardbaseQuery {
 	
 	bool showTables;
 	bool showColumns;
+	bool hasSelectStar;
 	
 	VEC(TardbaseQueryCond*) lateBoundColumnRefs;
 	

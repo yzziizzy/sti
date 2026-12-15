@@ -512,7 +512,22 @@ static TardbaseQueryCond* parse_query_where_exp(TardbaseDB* tdb, SQLTokenList* t
 // returns 1 if there should be another column to parse
 static int parse_select_column(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 	
-	if(CT.type == SQL_TOK_ID) {
+	if(CT.type == SQL_TOK_star) {
+		TardbaseQueryCol col = {
+			.colName = strdup("*"),
+		};	
+		*index += 1;
+		
+		queryOut->hasSelectStar = 1;
+		VEC_push(&queryOut->selectCols, col);	
+		
+		if(CT.type == SQL_TOK_comma) {
+			*index += 1;
+			return 1;
+		}
+		
+	}
+	else if(CT.type == SQL_TOK_ID) {
 		
 		TardbaseQueryCol col = {
 			.colName = strdup(CT.str),
@@ -527,12 +542,17 @@ static int parse_select_column(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 			
 			col.tableName = col.colName;
 			
-			if(CT.type != SQL_TOK_ID) {
+			if(CT.type == SQL_TOK_star) {
+				col.colName = strdup("*");
+				queryOut->hasSelectStar = 1;			
+			}
+			else if(CT.type != SQL_TOK_ID) {
 				panic("expected column name after .");
 			}
-			
-			col.colName = strdup(CT.str);
-			*index += 1;
+			else {
+				col.colName = strdup(CT.str);
+				*index += 1;
+			}
 		}
 		
 		VEC_push(&queryOut->selectCols, col);
@@ -912,12 +932,53 @@ static void parse_show_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, Ta
 
 
 
+
 void parse_query_tokens(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* queryOut) {
 	switch(CT.type) {
 		case SQL_TOK_SELECT:
 			*index += 1;
 			queryOut->verb = 's';
 			parse_select_query(tdb, toks, index, queryOut);
+			
+			// big messy mess for resolving select * 
+			if(queryOut->hasSelectStar) {
+				VEC(TardbaseQueryCol) newSelectCols = {};
+				
+				VEC_EACHP(&queryOut->selectCols, i, scol) {
+					if(!strcmp("*", scol->colName)) {
+						TardbaseQueryJoin* join = TardbaseQuery_GetJoinByName(tdb, queryOut, scol->tableName);
+						
+						VEC_EACHP(&join->tab->colDefs, i, colDef) {
+							TardbaseQueryCol* ncol = VEC_inc(&newSelectCols);
+							ncol->inputJoin = join;
+							ncol->inputColIndex = colDef->index;
+							ncol->outName = sprintfdup("%s.%s", join->alias ? join->alias : join->tab->name, colDef->name);
+							ncol->outIndex = VEC_len(&newSelectCols) - 1;
+						}
+						
+					}
+					else {
+						TardbaseQueryCol* ncol = VEC_inc(&newSelectCols);
+						ncol->inputJoin = TardbaseQuery_GetJoinByName(tdb, queryOut, scol->tableName);
+						
+						TardbaseColDef* colDef = TardbaseTable_GetColDef(ncol->inputJoin->tab, scol->colName);
+						if(!colDef) {
+							panic("invalid column name %s on table %s", scol->colName, ncol->inputJoin->tab->name);
+						}
+						ncol->inputColIndex = colDef->index;
+						ncol->outIndex = VEC_len(&newSelectCols) - 1;
+						ncol->outName = strdup(scol->outName);
+					}
+				
+					if(scol->tableName) free(scol->tableName);
+					if(scol->colName) free(scol->colName);
+					if(scol->outName) free(scol->outName);
+				}
+				
+				VEC_free(&queryOut->selectCols);
+				memcpy(&queryOut->selectCols, &newSelectCols, sizeof(queryOut->selectCols));
+			}
+			
 			break;
 			
 		case SQL_TOK_UPDATE:
@@ -951,14 +1012,16 @@ void parse_query_tokens(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tardbas
 	
 	
 	VEC_EACHP(&queryOut->selectCols, i, scol) {
+		if(scol->inputJoin) continue;
+		
 		TardbaseQueryJoin* subject = TardbaseQuery_GetJoinByName(tdb, queryOut, scol->tableName);
+		scol->inputJoin = subject;
+		
 		TardbaseColDef* colDef = TardbaseTable_GetColDef(subject->tab, scol->colName);
 		if(!colDef) {
 			panic("invalid column name %s on table %s", scol->colName, subject->tab->name);
 		}
-		
 		scol->inputColIndex = colDef->index;
-		scol->inputJoin = subject;
 	}
 	
 	VEC_EACHP(&queryOut->updateCols, i, ucol) {
