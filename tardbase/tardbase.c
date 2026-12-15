@@ -384,7 +384,7 @@ static TardbaseValue eval_where(TardbaseDB* tdb, TardbaseQuery* query, TardbaseQ
 					switch(right.contentType) {
 						case TB_TYPE_SInt: ret = left.sint == right.sint; break;
 						case TB_TYPE_UInt: ret = left.sint == right.uint; break;
-						case TB_TYPE_Double: ret = left.sint == right.dbl; break;
+						case TB_TYPE_Double: ret = left.sint == (s64)right.dbl; break;
 					}
 					break;
 					
@@ -392,7 +392,7 @@ static TardbaseValue eval_where(TardbaseDB* tdb, TardbaseQuery* query, TardbaseQ
 					switch(right.contentType) {
 						case TB_TYPE_SInt: ret = left.uint == right.sint; break;
 						case TB_TYPE_UInt: ret = left.uint == right.uint; break;
-						case TB_TYPE_Double: ret = left.uint == right.dbl; break;
+						case TB_TYPE_Double: ret = left.uint == (u64)right.dbl; break;
 					}
 					break;
 					
@@ -404,7 +404,7 @@ static TardbaseValue eval_where(TardbaseDB* tdb, TardbaseQuery* query, TardbaseQ
 					}
 					break;
 			}
-			break;
+			return (TardbaseValue){.contentType = TB_TYPE_Bool, .uint = ret};
 			
 		case TB_QUERY_COND_OPER_AND:
 			left = eval_where(tdb, query, wh->left);
@@ -423,6 +423,156 @@ static TardbaseValue eval_where(TardbaseDB* tdb, TardbaseQuery* query, TardbaseQ
 			left = eval_where(tdb, query, wh->left);
 			ret = !left.uint;
 			break;
+		
+		case TB_QUERY_COND_OPER_add:
+			left = eval_where(tdb, query, wh->left);
+			right = eval_where(tdb, query, wh->right);
+			switch(left.contentType) {
+				case TB_TYPE_SInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint + right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint + right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = (double)left.sint + right.dbl};
+					}
+					break;
+					
+				case TB_TYPE_UInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .uint = left.sint + right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_UInt, .uint = left.sint + right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = (double)left.uint + right.dbl};
+					}
+					break;
+					
+				case TB_TYPE_Double:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl + (double)right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl + (double)right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl + right.dbl};
+					}
+					break;
+			}			
+			return (TardbaseValue){.contentType = TB_TYPE_NULL};
+		
+		case TB_QUERY_COND_OPER_sub:
+			left = eval_where(tdb, query, wh->left);
+			right = eval_where(tdb, query, wh->right);
+			switch(left.contentType) {
+				case TB_TYPE_SInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint - right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint - right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = (double)left.sint - right.dbl};
+					}
+					break;
+					
+				case TB_TYPE_UInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .uint = left.sint - right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_UInt, .uint = left.sint - right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = (double)left.uint - right.dbl};
+					}
+					break;
+					
+				case TB_TYPE_Double:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl - (double)right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl - (double)right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl - right.dbl};
+					}
+					break;
+			}			
+			return (TardbaseValue){.contentType = TB_TYPE_NULL};
+			
+		case TB_QUERY_COND_OPER_mul:
+			left = eval_where(tdb, query, wh->left);
+			right = eval_where(tdb, query, wh->right);
+			switch(left.contentType) {
+				case TB_TYPE_SInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint * right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint * right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = (double)left.sint * right.dbl};
+					}
+					break;
+					
+				case TB_TYPE_UInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .uint = left.sint * right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_UInt, .uint = left.sint * right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = (double)left.uint * right.dbl};
+					}
+					break;
+					
+				case TB_TYPE_Double:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl * (double)right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl * (double)right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl * right.dbl};
+					}
+					break;
+			}			
+			return (TardbaseValue){.contentType = TB_TYPE_NULL};
+			
+		case TB_QUERY_COND_OPER_div:
+			left = eval_where(tdb, query, wh->left);
+			right = eval_where(tdb, query, wh->right);
+			switch(left.contentType) {
+				case TB_TYPE_SInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint / right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint / right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = (double)left.sint / right.dbl};
+					}
+					break;
+					
+				case TB_TYPE_UInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .uint = left.sint / right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_UInt, .uint = left.sint / right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = (double)left.uint / right.dbl};
+					}
+					break;
+					
+				case TB_TYPE_Double:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl / (double)right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl / (double)right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = left.dbl / right.dbl};
+					}
+					break;
+			}			
+			return (TardbaseValue){.contentType = TB_TYPE_NULL};
+			
+		case TB_QUERY_COND_OPER_mod:
+			left = eval_where(tdb, query, wh->left);
+			right = eval_where(tdb, query, wh->right);
+			switch(left.contentType) {
+				case TB_TYPE_SInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint % right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .sint = left.sint % right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = fmod((double)left.sint, right.dbl)};
+					}
+					break;
+					
+				case TB_TYPE_UInt:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_SInt, .uint = left.sint % right.sint};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_UInt, .uint = left.sint % right.uint};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = fmod((double)left.uint, right.dbl)};
+					}
+					break;
+					
+				case TB_TYPE_Double:
+					switch(right.contentType) {
+						case TB_TYPE_SInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = fmod(left.dbl, (double)right.sint)};
+						case TB_TYPE_UInt: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = fmod(left.dbl, (double)right.uint)};
+						case TB_TYPE_Double: return (TardbaseValue){.contentType = TB_TYPE_Double, .dbl = fmod(left.dbl, right.dbl)};
+					}
+					break;
+			}			
+			return (TardbaseValue){.contentType = TB_TYPE_NULL};
 			
 			
 		default:
@@ -600,12 +750,12 @@ TardbaseValue* TardbaseQuery_GetCursorRowCol(TardbaseDB* tdb, TardbaseQuery* que
 
 u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 	TardbaseTable* subject = get_subject(tdb, query);
-	assert(subject);
 	
 	int limit = 0;
 	
 	switch(query->verb) {
 		case 's': // SELECT
+			assert(subject);
 			u64 matches = 0;
 			
 			TardbaseTable* outTab;
@@ -643,6 +793,7 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 			return matches;
 		
 		case 'u': // UPDATE
+			assert(subject);
 			u64 updates = 0;
 			
 			TardbaseDB_StartQueryScan(tdb, query);
@@ -681,6 +832,7 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 			return updates;
 		
 		case 'i': // INSERT
+			assert(subject);
 			u64 inserts = 0;
 			
 			VEC_EACH(&query->insertValues, i, rawRow) {
@@ -704,6 +856,7 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 			return inserts;
 		
 		case 'd': // DELETE
+			assert(subject);
 			u64 deletes = 0;
 			
 			TardbaseDB_StartQueryScan(tdb, query);
@@ -724,7 +877,79 @@ u64 TardbaseDB_ExecQuery(TardbaseDB* tdb, TardbaseQuery* query) {
 			}
 			
 			return deletes;
+			
+		case 'w': // SHOW
+			if(query->showTables) {
+			
+				TardbaseTable* outTab = SLOT_inc(&tdb->tempTables);
+				outTab->name = strdup("#-query temp-");
+				outTab->isTemp = 1;
+				
+				TardbaseColDef* colDef;
+				colDef = VEC_inc(&outTab->colDefs);
+				colDef->name = strdup("table_name");
+				colDef->index = VEC_len(&outTab->colDefs) - 1;
+				colDef->type = TB_TYPE_String;
+				
+				HT_EACH(&tdb->tables, name, TardbaseTable*, tab) {
+					TardbaseRow* row = TardbaseTable_NewRow(outTab);
+					row->vals[0].contentType = TB_TYPE_String;
+					row->vals[0].str = strdup(tab->name);
+				}
+				
+				query->results = outTab;
+			}
+			else if(query->showColumns) {
+			
+				TardbaseTable* outTab = SLOT_inc(&tdb->tempTables);
+				outTab->name = strdup("#-query temp-");
+				outTab->isTemp = 1;
+				
+				TardbaseColDef* colDef;
+				colDef = VEC_inc(&outTab->colDefs);
+				colDef->name = strdup("table_name");
+				colDef->index = VEC_len(&outTab->colDefs) - 1;
+				colDef->type = TB_TYPE_String;
+				
+				colDef = VEC_inc(&outTab->colDefs);
+				colDef->name = strdup("column_name");
+				colDef->index = VEC_len(&outTab->colDefs) - 1;
+				colDef->type = TB_TYPE_String;
+				
+				colDef = VEC_inc(&outTab->colDefs);
+				colDef->name = strdup("column_type");
+				colDef->index = VEC_len(&outTab->colDefs) - 1;
+				colDef->type = TB_TYPE_String;
+			
+				if(subject) {
+					VEC_EACHP(&subject->colDefs, i, cd) {
+						TardbaseRow* row = TardbaseTable_NewRow(outTab);
+						row->vals[0].contentType = TB_TYPE_String;
+						row->vals[0].str = strdup(subject->name);
+						row->vals[1].contentType = TB_TYPE_String;
+						row->vals[1].str = strdup(cd->name);
+						row->vals[2].contentType = TB_TYPE_String;
+						row->vals[2].str = strdup(TB_TYPE__names[cd->type]);
+					}
+				}
+				else {
+					HT_EACH(&tdb->tables, name, TardbaseTable*, tab) {
+						VEC_EACHP(&tab->colDefs, i, cd) {
+							TardbaseRow* row = TardbaseTable_NewRow(outTab);
+							row->vals[0].contentType = TB_TYPE_String;
+							row->vals[0].str = strdup(tab->name);
+							row->vals[1].contentType = TB_TYPE_String;
+							row->vals[1].str = strdup(cd->name);
+							row->vals[2].contentType = TB_TYPE_String;
+							row->vals[2].str = strdup(TB_TYPE__names[cd->type]);
+						}
+					}
+				}
+				
+				query->results = outTab;
+			}
 		
+			return 0;
 	}
 	
 	return 0;

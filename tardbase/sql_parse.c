@@ -602,6 +602,33 @@ static void parse_all_joins(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tar
 	}
 }
 
+
+static void parse_limit_offset(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* query) {
+
+	if(CT.type == SQL_TOK_LIMIT) {
+		*index += 1;
+		
+		if(CT.type != SQL_TOK_Uint) {
+			panic("Expected number after LIMIT");
+		}
+		
+		query->limit = CT.uint;
+		*index += 1;
+	}
+	
+	if(CT.type == SQL_TOK_OFFSET) {
+		*index += 1;
+		
+		if(CT.type != SQL_TOK_Uint) {
+			panic("Expected number after OFFSET");
+		}
+		
+		query->offset = CT.uint;
+		*index += 1;
+	}
+	
+}
+
 // expects "SELECT" to already have been consumed
 static void parse_select_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* query) {
 	
@@ -658,31 +685,12 @@ static void parse_select_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 		query->where = parse_query_where_exp(tdb, toks, index, query);
 	}
 
-	
-	if(CT.type == SQL_TOK_LIMIT) {
-		*index += 1;
-		
-		if(CT.type != SQL_TOK_Uint) {
-			panic("Expected number after LIMIT");
-		}
-		
-		query->limit = CT.uint;
-		*index += 1;
-	}
-	
-	if(CT.type == SQL_TOK_OFFSET) {
-		*index += 1;
-		
-		if(CT.type != SQL_TOK_Uint) {
-			panic("Expected number after OFFSET");
-		}
-		
-		query->offset = CT.uint;
-		*index += 1;
-	}
-	
+	parse_limit_offset(tdb, toks, index, query);
+
 	// TODO: order by, group by, etc
 }
+
+
 
 // expects "UPDATE" to already have been consumed
 static void parse_update_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* query) {
@@ -741,7 +749,7 @@ static void parse_update_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 	}
 	
 	
-//	parse_query_where(ctx, tdb, query);
+	parse_limit_offset(tdb, toks, index, query);
 }
 
 // expects "INSERT" to already have been consumed
@@ -864,8 +872,38 @@ static void parse_delete_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, 
 		query->where = parse_query_where_exp(tdb, toks, index, query);
 	}
 	
+	parse_limit_offset(tdb, toks, index, query);
+}
+
+
+
+
+// expects "SHOW" to already have been consumed
+static void parse_show_query(TardbaseDB* tdb, SQLTokenList* toks, int* index, TardbaseQuery* query) {
 	
-	// TODO: limit, etc
+	// SHOW TABLES
+	if(CT.type == SQL_TOK_TABLES) {
+		*index += 1;
+		query->showTables = 1;
+	}
+	else if(CT.type == SQL_TOK_COLUMNS) { // SHOW COLUMNS
+		*index += 1;
+		query->showColumns = 1;
+		
+		// FROM <table>
+		if(CT.type == SQL_TOK_FROM) {
+			*index += 1;
+			
+			if(CT.type != SQL_TOK_ID) {
+				panic("expected table name after FROM")
+			}
+			
+			parse_join_content(tdb, toks, index, query);
+		}
+		
+	}
+	
+	parse_limit_offset(tdb, toks, index, query);	
 }
 
 
@@ -898,6 +936,12 @@ void parse_query_tokens(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tardbas
 			*index += 1;
 			queryOut->verb = 'd';
 			parse_delete_query(tdb, toks, index, queryOut);
+			break;
+			
+		case SQL_TOK_SHOW:
+			*index += 1;
+			queryOut->verb = 'w';
+			parse_show_query(tdb, toks, index, queryOut);
 			break;
 			
 	}

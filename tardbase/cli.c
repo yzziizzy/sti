@@ -256,6 +256,7 @@ DONE:
 int main(int argc, char* argv[]) {
 	VEC(Cmd) cmds = {};
 	
+	bool hasInput = 0;
 	
 	
 	#define check_next_arg(...) \
@@ -280,6 +281,7 @@ int main(int argc, char* argv[]) {
 			else if(a[1] == 'i' && a[2] == 0) {
 				check_next_arg("Expected input file path after -i\n");
 				VEC_push(&cmds, (Cmd){ .inputFile = argv[ai] });
+				hasInput = 1;
 			}
 			else if(a[1] == 'o' && a[2] == 0) {
 //				check_next_arg("Expected output table name -o\n");
@@ -292,9 +294,26 @@ int main(int argc, char* argv[]) {
 	}
 	
 	
+	
 	TardbaseDB* db = pcalloc(db);
 	TardbaseDB_Init(db);
 	
+	if(!hasInput) { // automatically load all local .tb files if no inputs are specified
+		size_t numLocalFiles = 0;
+		char** localFiles = read_whole_dir(".", FSU_EXCLUDE_HIDDEN, &numLocalFiles);
+		
+		for(int i = 0; i < numLocalFiles; i++) {
+			if(strcmp("tb", path_ext(localFiles[i]))) continue;
+			
+			printf("Loading local file '%s'\n", localFiles[i]);
+			
+			TardbaseDB_ParseFile(db, localFiles[i]);
+		}
+	}
+	
+	
+
+	// run all the clioptions in order
 	VEC_EACHP(&cmds, i, cmd) {
 		if(cmd->inputFile) {
 			TardbaseDB_ParseFile(db, cmd->inputFile);

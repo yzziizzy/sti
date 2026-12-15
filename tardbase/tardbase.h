@@ -234,6 +234,9 @@ typedef struct TardbaseQuery {
 
 	TardbaseQueryCond* where;
 	
+	bool showTables;
+	bool showColumns;
+	
 	VEC(TardbaseQueryCond*) lateBoundColumnRefs;
 	
 	u64 limit;
@@ -313,6 +316,9 @@ all tables have implicit id, created at, and modified at columns
 	X(SET) \
 	X(REPLACE) \
 	X(DELETE) \
+	X(SHOW) \
+	X(TABLES) \
+	X(COLUMNS) \
 	\
 	X(AND) \
 	X(OR) \
