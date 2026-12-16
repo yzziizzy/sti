@@ -946,6 +946,7 @@ void parse_query_tokens(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tardbas
 				
 				VEC_EACHP(&queryOut->selectCols, i, scol) {
 					if(!strcmp("*", scol->colName)) {
+						// copy every column from the table
 						TardbaseQueryJoin* join = TardbaseQuery_GetJoinByName(tdb, queryOut, scol->tableName);
 						
 						VEC_EACHP(&join->tab->colDefs, i, colDef) {
@@ -957,7 +958,7 @@ void parse_query_tokens(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tardbas
 						}
 						
 					}
-					else {
+					else { // copy over the normal column
 						TardbaseQueryCol* ncol = VEC_inc(&newSelectCols);
 						ncol->inputJoin = TardbaseQuery_GetJoinByName(tdb, queryOut, scol->tableName);
 						
@@ -970,11 +971,13 @@ void parse_query_tokens(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tardbas
 						ncol->outName = strdup(scol->outName);
 					}
 				
+					// clean up the old selectCol struct's internals
 					if(scol->tableName) free(scol->tableName);
 					if(scol->colName) free(scol->colName);
 					if(scol->outName) free(scol->outName);
 				}
 				
+				// swap out the lists
 				VEC_free(&queryOut->selectCols);
 				memcpy(&queryOut->selectCols, &newSelectCols, sizeof(queryOut->selectCols));
 			}
@@ -1003,6 +1006,12 @@ void parse_query_tokens(TardbaseDB* tdb, SQLTokenList* toks, int* index, Tardbas
 			*index += 1;
 			queryOut->verb = 'w';
 			parse_show_query(tdb, toks, index, queryOut);
+			break;
+		
+		case SQL_TOK_ALTER:
+			*index += 1;
+			queryOut->verb = 'a';
+//			parse_alter_query(tdb, toks, index, queryOut);
 			break;
 			
 	}

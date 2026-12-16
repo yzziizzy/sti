@@ -320,6 +320,12 @@ all tables have implicit id, created at, and modified at columns
 	X(SHOW) \
 	X(TABLES) \
 	X(COLUMNS) \
+	X(ALTER) \
+	X(TABLE) \
+	X(ADD) \
+	X(DROP) \
+	X(RENAME) \
+	X(COLUMN) \
 	\
 	X(AND) \
 	X(OR) \
